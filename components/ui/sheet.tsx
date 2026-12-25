@@ -129,9 +129,11 @@ interface SheetProps {
 export default function Sheet({ onClose, children, maxWidth = 'max-w-lg', label }: SheetProps) {
   const [visible, setVisible] = useState(false);
   const [dragY, setDragY] = useState(0);
-  const overlayRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<number | null>(null);
+  // 遮罩按下标记：只有按下与抬起都在遮罩上才算点击背景，
+  // 避免在面板里拖选文字/拖拽到外面松手时误关弹窗。
+  const backdropPressedRef = useRef(false);
   const vp = useVisualViewport();
   const mounted = useMounted();
 
@@ -207,7 +209,6 @@ export default function Sheet({ onClose, children, maxWidth = 'max-w-lg', label 
 
   const sheet = (
     <div
-      ref={overlayRef}
       className="fixed z-50 flex items-end sm:items-center justify-center"
       // 按「可视视口」而不是布局视口定位：键盘弹起/页面被缩放平移时
       // 面板依然贴着可见区域的底部，且不会被横向带偏。
@@ -216,18 +217,22 @@ export default function Sheet({ onClose, children, maxWidth = 'max-w-lg', label 
           ? { left: vp.left, top: vp.top, width: vp.width, height: vp.height }
           : { inset: 0 }
       }
-      onClick={(e) => {
-        if (e.target === overlayRef.current) handleClose();
-      }}
       role="dialog"
       aria-modal="true"
       aria-label={label}
     >
-      {/* 遮罩 */}
+      {/* 遮罩：点击空白处关闭弹窗 */}
       <div
         className={`absolute inset-0 bg-black/50 dark:bg-black/70 backdrop-blur-sm transition-opacity duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           visible ? 'opacity-100' : 'opacity-0'
         }`}
+        aria-hidden="true"
+        onPointerDown={(e) => {
+          backdropPressedRef.current = e.target === e.currentTarget;
+        }}
+        onClick={(e) => {
+          if (backdropPressedRef.current && e.target === e.currentTarget) handleClose();
+        }}
       />
 
       {/* 面板 */}

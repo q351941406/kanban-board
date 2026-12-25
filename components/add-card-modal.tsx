@@ -19,6 +19,7 @@ export default function AddCardModal({ defaultStatus, onClose, onUpdate, project
   const [status, setStatus] = useState(defaultStatus);
   const [loading, setLoading] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
 
   // 只在桌面端自动聚焦：移动端一打开就弹键盘会把可视区压掉一半，
   // 面板在键盘弹出动画里来回跳，反而看不清自己要填什么。
@@ -68,6 +69,21 @@ export default function AddCardModal({ defaultStatus, onClose, onUpdate, project
                 ref={titleRef}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  // 明确把标题的 Tab 交给描述框：不依赖浏览器默认焦点顺序，
+                  // 也避开输入法组合期间（isComposing）的候选选择行为。
+                  if (
+                    e.key === 'Tab' &&
+                    !e.shiftKey &&
+                    !e.ctrlKey &&
+                    !e.metaKey &&
+                    !e.altKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    descriptionRef.current?.focus();
+                  }
+                }}
                 className="w-full border border-border-light rounded-xl px-3.5 py-2.5 text-base sm:text-sm
                   bg-surface dark:bg-surface-muted text-text-primary placeholder:text-text-tertiary
                   outline-none transition-all duration-200
@@ -83,6 +99,7 @@ export default function AddCardModal({ defaultStatus, onClose, onUpdate, project
                 描述
               </label>
               <textarea
+                ref={descriptionRef}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 className="w-full border border-border-light rounded-xl px-3.5 py-2.5 text-base sm:text-sm
