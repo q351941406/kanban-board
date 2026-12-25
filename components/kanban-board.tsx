@@ -19,7 +19,7 @@ import KanbanColumn from './kanban-column';
 import KanbanCard from './kanban-card';
 import CardModal from './card-modal';
 import AddCardModal from './add-card-modal';
-import { moveCard } from '@/app/actions';
+import { moveCard, clearCompletedCards } from '@/app/actions';
 
 const VALID_STATUSES = ['todo', 'in_progress', 'testing', 'done'] as const;
 
@@ -41,6 +41,7 @@ export default function KanbanBoard({ initialCards, currentProjectId }: KanbanBo
   const [activeCard, setActiveCard] = useState<Card | null>(null);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [addCardStatus, setAddCardStatus] = useState<string | null>(null);
+  const [clearingDone, setClearingDone] = useState(false);
   const cardsRef = useRef(cards);
   // 串行化持久化：快速连续拖拽时，两次 moveCard 会并发执行，
   // 而 moveCard 内部是「读整列 → 重排 → 逐条 update」的读改写，
@@ -240,6 +241,32 @@ export default function KanbanBoard({ initialCards, currentProjectId }: KanbanBo
     cardsRef.current = data;
     setCards(data);
   };
+  const handleClearCompleted = async () => {
+    if (clearingDone) return;
+    const doneCards = cardsRef.current.filter(
+      (c) => c.projectId === currentProjectId && c.status === 'done'
+    );
+    if (doneCards.length === 0) return;
+    if (!confirm(`确定清空「已完成」列的 ${doneCards.length} 个任务？此操作不可恢复`)) return;
+    setClearingDone(true);
+    try {
+      // 等待排队中的拖拽落库，避免与清空操作并发
+      await moveQueueRef.current.catch(() => {});
+      const { count } = await clearCompletedCards(currentProjectId);
+      // 先在本地移除，保证界面立即反映；再拉一次服务端数据兜底
+      applyCards((prev) =>
+        prev.filter((c) => !(c.projectId === currentProjectId && c.status === 'done'))
+      );
+      push('success', count > 0 ? `已清空 ${count} 个已完成任务` : '已完成列已经是空的');
+      // 兜底同步服务端数据；刷新失败不影响已成功的清空结果
+      handleRefresh().catch((e) => console.error('清空后刷新失败', e));
+    } catch (e) {
+      console.error('清空已完成任务失败', e);
+      push('error', '清空失败，请重试');
+    } finally {
+      setClearingDone(false);
+    }
+  };
 
   return (
     <>
@@ -265,6 +292,8 @@ export default function KanbanBoard({ initialCards, currentProjectId }: KanbanBo
                 cards={getCardsByStatus(column.id)}
                 onCardClick={handleCardClick}
                 onAddCard={() => setAddCardStatus(column.id)}
+                onClearCompleted={column.id === 'done' ? handleClearCompleted : undefined}
+                clearing={column.id === 'done' && clearingDone}
               />
             </div>
           ))}

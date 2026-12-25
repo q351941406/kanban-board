@@ -3,7 +3,7 @@ import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Card } from '@/types';
 import KanbanCard from './kanban-card';
-import { Plus, Circle, Play, Bug, CheckCircle } from 'lucide-react';
+import { Plus, Circle, Play, Bug, CheckCircle, Trash2 } from 'lucide-react';
 
 const COLUMN_ICONS: Record<string, React.ReactNode> = {
   todo: <Circle className="w-4 h-4" />,
@@ -41,9 +41,12 @@ interface KanbanColumnProps {
   cards: Card[];
   onCardClick: (card: Card) => void;
   onAddCard: () => void;
+  /** 仅「已完成」列传入：一键清空该列所有卡片 */
+  onClearCompleted?: () => void;
+  clearing?: boolean;
 }
 
-export default function KanbanColumn({ id, title, cards, onCardClick, onAddCard }: KanbanColumnProps) {
+export default function KanbanColumn({ id, title, cards, onCardClick, onAddCard, onClearCompleted, clearing = false }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id });
 
   return (
@@ -72,15 +75,33 @@ export default function KanbanColumn({ id, title, cards, onCardClick, onAddCard 
               {cards.length}
             </span>
           </div>
-          <button
-            onClick={onAddCard}
-            className="w-7 h-7 pointer-coarse:w-11 pointer-coarse:h-7 rounded-lg flex items-center justify-center shrink-0
-              text-text-tertiary hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-900/20
-              transition-all duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)]
-              active:scale-90"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {onClearCompleted && cards.length > 0 && (
+              <button
+                onClick={onClearCompleted}
+                disabled={clearing}
+                title="清空已完成"
+                aria-label="清空已完成"
+                className="h-7 px-2 pointer-coarse:h-9 pointer-coarse:px-3 rounded-lg flex items-center gap-1 shrink-0
+                  text-xs font-medium text-text-tertiary
+                  hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10
+                  disabled:opacity-50 disabled:pointer-events-none
+                  transition-all duration-200 active:scale-95"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{clearing ? '清空中…' : '清空'}</span>
+              </button>
+            )}
+            <button
+              onClick={onAddCard}
+              className="w-7 h-7 pointer-coarse:w-11 pointer-coarse:h-7 rounded-lg flex items-center justify-center shrink-0
+                text-text-tertiary hover:text-brand-600 hover:bg-brand-50 dark:hover:bg-brand-900/20
+                transition-all duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)]
+                active:scale-90"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* 卡片列表 */}

@@ -115,6 +115,37 @@ export async function deleteCard(id: string) {
 
   revalidatePath('/');
 }
+// 一键清空当前项目「已完成」列的所有卡片（连同子任务、评论、附件一起删除）
+export async function clearCompletedCards(projectId: string) {
+  const user = await getCurrentUser();
+  if (!user) throw new Error('未登录');
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, userId: user.id },
+    select: { id: true },
+  });
+  if (!project) throw new Error('项目不存在');
+  const cards = await prisma.card.findMany({
+    where: { userId: user.id, projectId, status: 'done' },
+    select: { id: true, attachments: { select: { storageKey: true } } },
+  });
+  if (cards.length === 0) return { count: 0 };
+  // 先清理 R2 里的附件对象（失败不阻断主流程，与 deleteCard 保持一致）
+  await Promise.allSettled(
+    cards.flatMap((c) => c.attachments.map((a) => deleteFromR2(a.storageKey))),
+  );
+  const cardIds = cards.map((c) => c.id);
+  // 显式清理关联数据，不单纯依赖数据库外键级联
+  await prisma.$transaction([
+    prisma.attachment.deleteMany({ where: { cardId: { in: cardIds } } }),
+    prisma.comment.deleteMany({ where: { cardId: { in: cardIds } } }),
+    prisma.subtask.deleteMany({ where: { cardId: { in: cardIds } } }),
+    prisma.card.deleteMany({
+      where: { id: { in: cardIds }, userId: user.id, projectId, status: 'done' },
+    }),
+  ]);
+  revalidatePath('/');
+  return { count: cards.length };
+}
 export async function moveCard(id: string, status: string, position: number) {
   const user = await getCurrentUser();
   if (!user) throw new Error('未登录');
